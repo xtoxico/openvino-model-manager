@@ -74,26 +74,63 @@ Opciones:
 | Command | Description | Example |
 | :--- | :--- | :--- |
 | `ovm list` | List downloaded models, disk sizes & active status | `ovm list` |
-| `ovm search` | Show curated catalog with RAM & speed estimations | `ovm search` |
-| `ovm pull <model>` | Download and optimize a model from Hugging Face | `ovm pull phi-3.5-mini` |
-| `ovm use <model>` | Switch active model in running server (hot-switch) | `ovm use qwen2.5-7b` |
-| `ovm chat [model]` | Interactive terminal chat with tokens/sec metrics | `ovm chat` |
+| `ovm search [query]` | Show curated catalog (Hacking, Security, Coding, etc.) | `ovm search ciberseguridad` |
+| `ovm pull <model>` | Download or auto-convert/quantize a model to OpenVINO INT4 | `ovm pull whiterabbitneo-7b` |
+| `ovm convert <model>` | Convert any Hugging Face repo to OpenVINO INT4/INT8 | `ovm convert fdtn-ai/Foundation-Sec-8B-Instruct` |
+| `ovm use <model>` | Switch active model in running server (hot-switch) | `ovm use foundation-sec-8b` |
+| `ovm chat [model]` | Interactive terminal chat with tokens/sec metrics | `ovm chat whiterabbitneo-7b` |
 | `ovm status` | Show server health, active model, and GPU device | `ovm status` |
 | `ovm start / stop` | Manage background OpenVINO systemd service | `ovm start` |
-| `ovm rm <model>` | Remove downloaded model weights to free disk | `ovm rm qwen2.5-1.5b` |
+| `ovm rm <model>` | Remove downloaded model weights to free disk | `ovm rm whiterabbitneo-7b` |
 
 ---
 
 ## 📚 Curated Model Catalog
 
+### 🧠 Reasoning & DeepSeek R1 (Thinking / Chain of Thought)
 | Alias | Base Model | Params | Context | Recommended Use | Estimated Speed |
 | :--- | :--- | :---: | :---: | :--- | :---: |
-| `phi-3.5-mini` | `OpenVINO/Phi-3.5-mini-instruct-int4-ov` | 3.8B | **128k** | Web summarization & long docs | ~24 tok/s |
-| `qwen2.5-7b` | `OpenVINO/Qwen2.5-7B-Instruct-int4-ov` | 7.6B | **32k** | Advanced text drafting & analysis | ~12 tok/s |
-| `qwen2.5-coder-3b` | `OpenVINO/Qwen2.5-Coder-3B-Instruct-int4-ov` | 3.1B | **32k** | Coding & pair programming | ~28 tok/s |
-| `mistral-7b` | `OpenVINO/Mistral-7B-Instruct-v0.3-int4-ov` | 7.2B | **32k** | Creative writing & general chat | ~12 tok/s |
+| `deepseek-r1-7b` | `OpenVINO/DeepSeek-R1-Distill-Qwen-7B-int4-ov` | 7.6B | **32k** | Step-by-step reasoning, logic & math | ~12 tok/s |
+| `deepseek-r1-1.5b` | `OpenVINO/DeepSeek-R1-Distill-Qwen-1.5B-int4-ov` | 1.5B | **32k** | Ultra-fast reasoning with tiny footprint | ~45 tok/s |
+| `deepseek-r1-14b` | `OpenVINO/DeepSeek-R1-Distill-Qwen-14B-int4-ov` | 14.8B | **32k** | Maximum reasoning & problem-solving power | ~6.5 tok/s |
+| `qwen2.5-math-7b` | `Qwen/Qwen2.5-Math-7B-Instruct` | 7.6B | **32k** | Advanced math, proofs & formal algorithms | ~12 tok/s |
+
+### 🛡️ Cybersecurity & Hacking Models
+| Alias | Base Model | Params | Context | Recommended Use | Estimated Speed |
+| :--- | :--- | :---: | :---: | :--- | :---: |
+| `whiterabbitneo-7b` | `WhiteRabbitNeo/WhiteRabbitNeo-2.5-Qwen-2.5-Coder-7B` | 7.6B | **32k** | Offensive hacking, exploit analysis & CTFs | ~12 tok/s |
+| `foundation-sec-8b` | `fdtn-ai/Foundation-Sec-8B-Instruct` | 8.0B | **32k** | Defensive security, CVE/CWE, SOC & MITRE ATT&CK | ~11 tok/s |
+| `foundation-sec-reasoning` | `fdtn-ai/Foundation-Sec-8B-Reasoning` | 8.0B | **32k** | Deep threat analysis with chain-of-thought | ~11 tok/s |
+| `whiterabbitneo-llama3-8b` | `WhiteRabbitNeo/Llama-3.1-WhiteRabbitNeo-2-8B` | 8.0B | **32k** | Offensive & defensive security on Llama 3.1 | ~11 tok/s |
+| `whiterabbitneo-13b` | `WhiteRabbitNeo/WhiteRabbitNeo-13B-v1` | 13.0B | **4k** | Classic 13B hacking & pentesting model | ~7 tok/s |
+| `whiterabbitneo-7b-v1.5` | `WhiteRabbitNeo/WhiteRabbitNeo-7B-v1.5a` | 7.2B | **32k** | Security model fine-tuned on Mistral 7B | ~12 tok/s |
+
+### 🔓 Agentic, Function Calling & Uncensored
+| Alias | Base Model | Params | Context | Recommended Use | Estimated Speed |
+| :--- | :--- | :---: | :---: | :--- | :---: |
+| `hermes-3-8b` | `NousResearch/Hermes-3-Llama-3.1-8B` | 8.0B | **32k** | Autonomous agents, tool calling & roleplay | ~11 tok/s |
+| `dolphin-2.9-8b` | `cognitivecomputations/dolphin-2.9.4-llama3.1-8b` | 8.0B | **32k** | Unfiltered research & raw model capabilities | ~11 tok/s |
+
+### 💻 Coding & Software Engineering
+| Alias | Base Model | Params | Context | Recommended Use | Estimated Speed |
+| :--- | :--- | :---: | :---: | :--- | :---: |
+| `qwen2.5-coder-7b` | `OpenVINO/Qwen2.5-Coder-7B-Instruct-int4-ov` | 7.6B | **32k** | Advanced software engineering & complex refactor | ~11 tok/s |
+| `qwen2.5-coder-3b` | `OpenVINO/Qwen2.5-Coder-3B-Instruct-int4-ov` | 3.1B | **32k** | Coding & pair programming in VS Code | ~28 tok/s |
+| `deepseek-coder-6.7b` | `deepseek-ai/deepseek-coder-6.7b-instruct` | 6.7B | **16k** | Classic coding, shell scripts & debugging | ~13 tok/s |
+
+### ⚡ Ultra-Lightweight & Edge (1B - 3B)
+| Alias | Base Model | Params | Context | Recommended Use | Estimated Speed |
+| :--- | :--- | :---: | :---: | :--- | :---: |
+| `smollm2-1.7b` | `HuggingFaceTB/SmolLM2-1.7B-Instruct` | 1.7B | **8k** | Ultra-compact HF model for background scripts | ~48 tok/s |
+| `gemma-2-2b` | `OpenVINO/gemma-2b-it-int4-ov` | 2.6B | **8k** | High efficiency per parameter from Google | ~35 tok/s |
 | `qwen2.5-1.5b` | `OpenVINO/Qwen2.5-1.5B-Instruct-int4-ov` | 1.5B | **32k** | Ultra-fast lightweight tasks | ~45 tok/s |
-| `qwen2.5-coder-7b` | `OpenVINO/Qwen2.5-Coder-7B-Instruct-int4-ov` | 7.6B | **32k** | Advanced software engineering | ~11 tok/s |
+
+### 📝 General Purpose & Long Context
+| Alias | Base Model | Params | Context | Recommended Use | Estimated Speed |
+| :--- | :--- | :---: | :---: | :--- | :---: |
+| `phi-3.5-mini` | `OpenVINO/Phi-3.5-mini-instruct-int4-ov` | 3.8B | **128k** | Web summarization & huge documents (128k) | ~24 tok/s |
+| `qwen2.5-7b` | `OpenVINO/Qwen2.5-7B-Instruct-int4-ov` | 7.6B | **32k** | Spanish fluency, text synthesis & writing | ~12 tok/s |
+| `mistral-7b` | `OpenVINO/Mistral-7B-Instruct-v0.3-int4-ov` | 7.2B | **32k** | Creative writing & general chat | ~12 tok/s |
 
 ---
 

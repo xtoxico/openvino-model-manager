@@ -5,6 +5,7 @@ OVM CLI Interface & Interactive Menu.
 import argparse
 import sys
 import time
+from pathlib import Path
 
 import httpx
 from rich.console import Console
@@ -19,6 +20,7 @@ from .manager import (
     SERVER_URL,
     delete_model,
     download_model,
+    export_openvino_model,
     get_installed_models,
     get_server_status,
     restart_server,
@@ -43,11 +45,11 @@ def cmd_list(args=None):
 
     if not installed:
         console.print("[yellow]No hay modelos OpenVINO descargados todavía.[/yellow]")
-        console.print("Usa [bold cyan]ovm search[/bold cyan] o [bold cyan]ovm pull <modelo>[/bold cyan] para descargar uno.\n")
+        console.print("Usa [bold cyan]ovm search[/bold cyan] o [bold cyan]ovm pull <modelo>[/bold cyan] para descargar o convertir uno.\n")
         return
 
     for m in installed:
-        is_active = (active_id and m["id"] == active_id)
+        is_active = (active_id and (m["id"] == active_id or m["id"].lower() == str(active_id).lower()))
         status_badge = "[green]● ACTIVO[/green]" if is_active else "[dim]○ Listo[/dim]"
         table.add_row(status_badge, m["id"], m["alias"], f"{m['size_gb']:.2f} GB")
 
@@ -59,10 +61,11 @@ def cmd_list(args=None):
 
 def cmd_search(args=None):
     query = args.query if (args and hasattr(args, "query") and args.query) else ""
-    installed_ids = [m["id"] for m in get_installed_models()]
+    installed_ids = [m["id"].lower() for m in get_installed_models()]
     
     console.print()
-    table = Table(title="[bold cyan]Catálogo de Modelos OpenVINO (Aceleración Intel GPU Iris Xe)[/bold cyan]", title_justify="left")
+    table = Table(title="[bold cyan]Catálogo de Modelos OpenVINO (Aceleración Intel Iris Xe / CPU)[/bold cyan]", title_justify="left")
+    table.add_column("Categoría", style="magenta")
     table.add_column("Alias", style="bold cyan")
     table.add_column("Modelo", style="bold white")
     table.add_column("Paráms", justify="center")
@@ -73,10 +76,18 @@ def cmd_search(args=None):
     table.add_column("Estado", justify="center")
 
     for c in CATALOG:
-        if not query or query.lower() in c["id"].lower() or query.lower() in c["alias"].lower() or query.lower() in c["use"].lower():
-            is_inst = c["id"] in installed_ids
+        q_lower = query.lower()
+        if (not query or 
+            q_lower in c["id"].lower() or 
+            q_lower in c["alias"].lower() or 
+            q_lower in c["use"].lower() or 
+            q_lower in c.get("category", "").lower() or
+            any(q_lower in a.lower() for a in c.get("aliases", []))):
+            
+            is_inst = c["id"].lower() in installed_ids
             inst_badge = "[bold green]Instalado[/bold green]" if is_inst else "[blue]Disponible[/blue]"
             table.add_row(
+                c.get("category", "General"),
                 c["alias"],
                 c["name"],
                 c["params"],
@@ -88,23 +99,41 @@ def cmd_search(args=None):
             )
 
     console.print(table)
-    console.print("\n[bold yellow]Para descargar un modelo:[/bold yellow] [bold white]ovm pull <alias_o_id>[/bold white] (ej: [cyan]ovm pull phi-3.5-mini[/cyan])\n")
+    console.print("\n[bold yellow]Para descargar/preparar un modelo:[/bold yellow] [bold white]ovm pull <alias_o_id>[/bold white] (ej: [cyan]ovm pull whiterabbitneo-7b[/cyan] o [cyan]ovm pull foundation-sec-8b[/cyan])\n")
 
 def cmd_pull(args):
     installed = get_installed_models()
     model_id = resolve_model_id(args.model, installed)
-    console.print(f"\n[bold cyan]Descargando modelo OpenVINO INT4:[/bold cyan] [bold white]{model_id}[/bold white]")
-    console.print("[dim]Guardando en la caché local optimizado para tu GPU Intel Iris Xe...[/dim]\n")
+    console.print(f"\n[bold cyan]Preparando modelo:[/bold cyan] [bold white]{model_id}[/bold white]")
     
+    # Check if already installed
+    if any(m["id"].lower() == model_id.lower() for m in installed):
+        console.print(f"[bold green]✓ El modelo {model_id} ya se encuentra instalado localmente.[/bold green]")
+        console.print(f"Para activarlo: [bold cyan]ovm use {model_id}[/bold cyan]\n")
+        return
+
     t0 = time.time()
     try:
         path = download_model(model_id)
         elapsed = time.time() - t0
-        console.print(f"\n[bold green]✓ ¡Modelo descargado con éxito en {elapsed:.1f}s![/bold green]")
+        console.print(f"\n[bold green]✓ ¡Modelo {model_id} listo con éxito en {elapsed:.1f}s![/bold green]")
         console.print(f"Ruta: [dim]{path}[/dim]")
         console.print(f"\nPara activarlo en AnythingLLM y el servidor: [bold cyan]ovm use {model_id}[/bold cyan]\n")
     except Exception as e:
-        console.print(f"\n[bold red]Error al descargar {model_id}:[/bold red] {e}\n")
+        console.print(f"\n[bold red]Error al preparar {model_id}:[/bold red] {e}\n")
+
+def cmd_convert(args):
+    model_id = args.model
+    weight_format = getattr(args, "weight_format", "int4") or "int4"
+    t0 = time.time()
+    try:
+        path = export_openvino_model(model_id, weight_format=weight_format)
+        elapsed = time.time() - t0
+        console.print(f"\n[bold green]✓ ¡Conversión completada en {elapsed:.1f}s![/bold green]")
+        console.print(f"Ruta: [dim]{path}[/dim]")
+        console.print(f"Para activarlo: [bold cyan]ovm use {model_id}[/bold cyan]\n")
+    except Exception as e:
+        console.print(f"\n[bold red]Error en la conversión:[/bold red] {e}\n")
 
 def cmd_use(args):
     installed = get_installed_models()
@@ -116,18 +145,18 @@ def cmd_use(args):
 
     if server:
         try:
-            with console.status("[bold green]Compilando modelo en la GPU Iris Xe...[/bold green]"):
+            with console.status("[bold green]Compilando y cargando modelo en la GPU Iris Xe...[/bold green]"):
                 r = httpx.post(
                     f"{SERVER_URL}/v1/models/load",
                     json={"model": model_id, "device": device},
-                    timeout=120.0
+                    timeout=180.0
                 )
             if r.status_code == 200:
                 console.print(f"[bold green]✓ ¡Modelo cargado en el servidor en tiempo real![/bold green]")
                 console.print(f"AnythingLLM y la API (`{SERVER_URL}/v1`) ya están usando [bold white]{model_id}[/bold white].\n")
                 return
         except Exception as e:
-            console.print(f"[yellow]No se pudo cambiar en caliente ({e}). Actualizando configuración...[/yellow]")
+            console.print(f"[yellow]No se pudo cambiar en caliente ({e}). Actualizando configuración y reiniciando...[/yellow]")
 
     save_config({"model_id": model_id, "device": device, "port": 8000})
     restart_server()
@@ -173,7 +202,7 @@ def cmd_stop(args=None):
 def cmd_rm(args):
     installed = get_installed_models()
     model_id = resolve_model_id(args.model, installed)
-    target = next((m for m in installed if m["id"] == model_id), None)
+    target = next((m for m in installed if m["id"].lower() == model_id.lower()), None)
     if not target:
         console.print(f"\n[red]No se encontró el modelo {model_id} en la caché local.[/red]\n")
         return
@@ -201,16 +230,17 @@ def interactive_menu():
         
         console.print("\n[bold white]Opciones:[/bold white]")
         console.print("  [bold cyan]1.[/bold cyan] 📋 Listar modelos instalados")
-        console.print("  [bold cyan]2.[/bold cyan] 🔍 Buscar y explorar catálogo de modelos")
-        console.print("  [bold cyan]3.[/bold cyan] 📥 Descargar un nuevo modelo (Pull)")
-        console.print("  [bold cyan]4.[/bold cyan] 🔄 Cambiar modelo activo en el servidor (Use)")
-        console.print("  [bold cyan]5.[/bold cyan] 💬 Chat rápido en terminal")
-        console.print("  [bold cyan]6.[/bold cyan] 🚀 Iniciar / Reiniciar servidor")
-        console.print("  [bold cyan]7.[/bold cyan] 🛑 Detener servidor")
-        console.print("  [bold cyan]8.[/bold cyan] 🗑️  Eliminar modelo de la caché")
+        console.print("  [bold cyan]2.[/bold cyan] 🔍 Explorar catálogo de modelos (Hacking, Ciberseguridad, Código, General)")
+        console.print("  [bold cyan]3.[/bold cyan] 📥 Descargar / Preparar modelo (Pull)")
+        console.print("  [bold cyan]4.[/bold cyan] ⚡ Convertir cualquier modelo de Hugging Face a OpenVINO INT4 (Convert)")
+        console.print("  [bold cyan]5.[/bold cyan] 🔄 Cambiar modelo activo en el servidor (Use)")
+        console.print("  [bold cyan]6.[/bold cyan] 💬 Chat rápido en terminal con benchmarks")
+        console.print("  [bold cyan]7.[/bold cyan] 🚀 Iniciar / Reiniciar servidor")
+        console.print("  [bold cyan]8.[/bold cyan] 🛑 Detener servidor")
+        console.print("  [bold cyan]9.[/bold cyan] 🗑️  Eliminar modelo de la caché")
         console.print("  [bold cyan]0.[/bold cyan] 🚪 Salir")
 
-        choice = Prompt.ask("\nSelecciona una opción", choices=["0", "1", "2", "3", "4", "5", "6", "7", "8"], default="1")
+        choice = Prompt.ask("\nSelecciona una opción", choices=["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], default="1")
 
         if choice == "0":
             break
@@ -222,13 +252,21 @@ def interactive_menu():
             Prompt.ask("\nPresiona Enter para continuar")
         elif choice == "3":
             cmd_search()
-            m = Prompt.ask("Escribe el alias o ID del modelo a descargar")
+            m = Prompt.ask("Escribe el alias o ID del modelo a descargar/preparar")
             if m.strip():
                 class DummyArgs:
                     model = m.strip()
                 cmd_pull(DummyArgs())
             Prompt.ask("\nPresiona Enter para continuar")
         elif choice == "4":
+            m = Prompt.ask("Escribe el Repo ID de Hugging Face (ej: WhiteRabbitNeo/WhiteRabbitNeo-2.5-Qwen-2.5-Coder-7B)")
+            if m.strip():
+                class DummyArgs:
+                    model = m.strip()
+                    weight_format = "int4"
+                cmd_convert(DummyArgs())
+            Prompt.ask("\nPresiona Enter para continuar")
+        elif choice == "5":
             cmd_list()
             m = Prompt.ask("Escribe el alias o ID del modelo a activar")
             if m.strip():
@@ -237,16 +275,16 @@ def interactive_menu():
                     device = "GPU"
                 cmd_use(DummyArgs())
             Prompt.ask("\nPresiona Enter para continuar")
-        elif choice == "5":
+        elif choice == "6":
             run_chat(None)
             Prompt.ask("\nPresiona Enter para continuar")
-        elif choice == "6":
+        elif choice == "7":
             cmd_start()
             Prompt.ask("\nPresiona Enter para continuar")
-        elif choice == "7":
+        elif choice == "8":
             cmd_stop()
             Prompt.ask("\nPresiona Enter para continuar")
-        elif choice == "8":
+        elif choice == "9":
             cmd_list()
             m = Prompt.ask("Escribe el alias o ID del modelo a eliminar")
             if m.strip():
@@ -267,11 +305,16 @@ def main():
 
     # search
     search_p = subparsers.add_parser("search", help="Buscar modelos compatibles en el catálogo")
-    search_p.add_argument("query", nargs="?", default="", help="Término de búsqueda")
+    search_p.add_argument("query", nargs="?", default="", help="Término de búsqueda o categoría (ciberseguridad, codigo, etc.)")
 
     # pull / download
-    pull_p = subparsers.add_parser("pull", aliases=["download"], help="Descargar modelo OpenVINO INT4")
-    pull_p.add_argument("model", help="Alias o repo ID (ej: phi-3.5-mini o OpenVINO/...)")
+    pull_p = subparsers.add_parser("pull", aliases=["download"], help="Descargar o convertir modelo a OpenVINO INT4")
+    pull_p.add_argument("model", help="Alias o repo ID (ej: whiterabbitneo-7b, foundation-sec-8b, etc.)")
+
+    # convert
+    convert_p = subparsers.add_parser("convert", aliases=["export"], help="Convertir modelo Hugging Face a OpenVINO INT4/INT8")
+    convert_p.add_argument("model", help="Repo ID de Hugging Face o ruta local")
+    convert_p.add_argument("--weight-format", default="int4", choices=["int4", "int8", "fp16"], help="Precisión de cuantización")
 
     # use / switch / run
     use_p = subparsers.add_parser("use", aliases=["switch", "run"], help="Cambiar modelo activo en el servidor")
@@ -307,6 +350,8 @@ def main():
         cmd_search(args)
     elif args.command in ["pull", "download"]:
         cmd_pull(args)
+    elif args.command in ["convert", "export"]:
+        cmd_convert(args)
     elif args.command in ["use", "switch", "run"]:
         cmd_use(args)
     elif args.command == "status":
