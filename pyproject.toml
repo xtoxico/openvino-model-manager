@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ovm"
+version = "0.1.0"
+description = "OpenVINO Model Manager: A sleek CLI & OpenAI-compatible server for local LLMs on Intel GPUs and CPUs"
+readme = "README.md"
+authors = [{ name = "xtoxico" }]
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = [
+    "openvino-genai>=2025.0.0",
+    "huggingface-hub>=0.20.0",
+    "fastapi>=0.110.0",
+    "uvicorn>=0.28.0",
+    "httpx>=0.27.0",
+    "rich>=13.7.0",
+    "pydantic>=2.6.0"
+]
+
+[project.scripts]
+ovm = "ovm.cli:main"
+ovm-server = "ovm.server:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["ovm*"]

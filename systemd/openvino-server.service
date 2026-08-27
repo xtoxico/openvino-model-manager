@@ -1,0 +1,14 @@
+[Unit]
+Description=OpenVINO Local LLM Server (OpenAI Compatible)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/ovm-server
+Restart=on-failure
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target
